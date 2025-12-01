@@ -212,6 +212,15 @@
     <string name="embedding_file_hint">Select a safetensors embedding file</string>
     <string name="only_safetensors_supported">Only .safetensors files are supported</string>
 
+    <!-- Model Export -->
+    <string name="export_model">Export Model</string>
+    <string name="export_model_to_zip">Export to ZIP</string>
+    <string name="export_model_hint">Export model files to a ZIP archive for sharing or backup.</string>
+    <string name="exporting_model">Exporting model...</string>
+    <string name="export_success">Model exported successfully!</string>
+    <string name="export_failed">Export failed: %s</string>
+    <string name="export_location">Saved to Downloads/LocalDream/</string>
+
     <!-- Upscaler -->
     <string name="select_upscaler_model">Select Upscaler Model</string>
     <string name="upscaling_image">Upscaling image…</string>

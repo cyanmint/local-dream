@@ -214,6 +214,15 @@
     <string name="embedding_file_hint">选择一个 safetensors 格式的 embedding 文件</string>
     <string name="only_safetensors_supported">仅支持 .safetensors 文件</string>
 
+    <!-- Model Export -->
+    <string name="export_model">导出模型</string>
+    <string name="export_model_to_zip">导出为ZIP</string>
+    <string name="export_model_hint">将模型文件导出为ZIP压缩包，便于分享或备份。</string>
+    <string name="exporting_model">正在导出模型...</string>
+    <string name="export_success">模型导出成功！</string>
+    <string name="export_failed">导出失败: %s</string>
+    <string name="export_location">已保存到 Downloads/LocalDream/</string>
+
     <!-- Upscaler -->
     <string name="select_upscaler_model">选择超分辨率模型</string>
     <string name="upscaling_image">正在超分辨率处理…</string>

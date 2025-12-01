@@ -71,6 +71,7 @@ import androidx.documentfile.provider.DocumentFile
 import java.util.zip.ZipInputStream
 import java.io.BufferedOutputStream
 import androidx.compose.ui.focus.onFocusChanged
+import io.github.xororz.localdream.utils.ModelConverter
 
 data class LoRAFile(
     val uri: Uri,
@@ -148,6 +149,8 @@ fun ModelListScreen(
     var showCustomNpuModelDialog by remember { mutableStateOf(false) }
     var isConverting by remember { mutableStateOf(false) }
     var conversionProgress by remember { mutableStateOf("") }
+    var isExporting by remember { mutableStateOf(false) }
+    var exportProgress by remember { mutableStateOf("") }
     var tempBaseUrl by remember { mutableStateOf("") }
     var selectedSource by remember { mutableStateOf("huggingface") }
     val generationPreferences = remember { GenerationPreferences(context) }
@@ -628,6 +631,43 @@ fun ModelListScreen(
                 },
                 actions = {
                     if (isSelectionMode && selectedModels.isNotEmpty()) {
+                        // Export button - only show when a single downloaded model is selected
+                        if (selectedModels.size == 1 && selectedModels.first().isDownloaded) {
+                            IconButton(onClick = {
+                                val modelToExport = selectedModels.first()
+                                isSelectionMode = false
+                                selectedModels = emptySet()
+                                
+                                scope.launch {
+                                    isExporting = true
+                                    exportProgress = context.getString(R.string.exporting_model)
+                                    
+                                    val result = ModelConverter.exportModelToZip(
+                                        context = context,
+                                        modelId = modelToExport.id,
+                                        outputFileName = modelToExport.name.replace(" ", "_"),
+                                        onProgress = { progress ->
+                                            exportProgress = progress
+                                        }
+                                    )
+                                    
+                                    isExporting = false
+                                    
+                                    if (result != null) {
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.export_success) + " " +
+                                            context.getString(R.string.export_location)
+                                        )
+                                    } else {
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.export_failed, "Unknown error")
+                                        )
+                                    }
+                                }
+                            }) {
+                                Icon(Icons.Default.Share, stringResource(R.string.export_model))
+                            }
+                        }
                         IconButton(onClick = { showDeleteConfirm = true }) {
                             Icon(Icons.Default.Delete, stringResource(R.string.delete))
                         }
@@ -1174,6 +1214,33 @@ fun ModelListScreen(
                 Text(
                     text = if (conversionProgress.isNotEmpty()) conversionProgress else stringResource(
                         R.string.converting
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+
+    if (isExporting) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                CircularProgressIndicator()
+                Text(
+                    text = if (exportProgress.isNotEmpty()) exportProgress else stringResource(
+                        R.string.exporting_model
                     ),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface
