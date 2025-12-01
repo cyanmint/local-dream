@@ -71,6 +71,7 @@ import androidx.documentfile.provider.DocumentFile
 import java.util.zip.ZipInputStream
 import java.io.BufferedOutputStream
 import androidx.compose.ui.focus.onFocusChanged
+import io.github.xororz.localdream.utils.ModelConverter
 
 data class LoRAFile(
     val uri: Uri,
@@ -146,8 +147,11 @@ fun ModelListScreen(
     var showEmbeddingManagerDialog by remember { mutableStateOf(false) }
     var showCustomModelDialog by remember { mutableStateOf(false) }
     var showCustomNpuModelDialog by remember { mutableStateOf(false) }
+    var showConvertSafetensorDialog by remember { mutableStateOf(false) }
     var isConverting by remember { mutableStateOf(false) }
     var conversionProgress by remember { mutableStateOf("") }
+    var isExporting by remember { mutableStateOf(false) }
+    var exportProgress by remember { mutableStateOf("") }
     var tempBaseUrl by remember { mutableStateOf("") }
     var selectedSource by remember { mutableStateOf("huggingface") }
     val generationPreferences = remember { GenerationPreferences(context) }
@@ -414,6 +418,48 @@ fun ModelListScreen(
         )
     }
 
+    if (showConvertSafetensorDialog) {
+        ConvertSafetensorDialog(
+            context,
+            onDismiss = { showConvertSafetensorDialog = false },
+            onConvert = { modelName, fileUri, clipSkip ->
+                showConvertSafetensorDialog = false
+                scope.launch {
+                    convertSafetensorToNpu(
+                        context = context,
+                        modelName = modelName,
+                        fileUri = fileUri,
+                        clipSkip = clipSkip,
+                        onProgress = { progress ->
+                            conversionProgress = progress
+                        },
+                        onStart = {
+                            isConverting = true
+                        },
+                        onSuccess = {
+                            isConverting = false
+                            modelRepository.refreshAllModels()
+                            scope.launch {
+                                snackbarHostState.showSnackbar(context.getString(R.string.npu_conversion_success))
+                            }
+                        },
+                        onError = { error ->
+                            isConverting = false
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    context.getString(
+                                        R.string.npu_conversion_failed,
+                                        error
+                                    )
+                                )
+                            }
+                        }
+                    )
+                }
+            }
+        )
+    }
+
     if (showDeleteConfirm && selectedModels.isNotEmpty()) {
         DeleteConfirmDialog(
             selectedCount = selectedModels.size,
@@ -628,6 +674,43 @@ fun ModelListScreen(
                 },
                 actions = {
                     if (isSelectionMode && selectedModels.isNotEmpty()) {
+                        // Export button - only show when a single downloaded model is selected
+                        if (selectedModels.size == 1 && selectedModels.first().isDownloaded) {
+                            IconButton(onClick = {
+                                val modelToExport = selectedModels.first()
+                                isSelectionMode = false
+                                selectedModels = emptySet()
+                                
+                                scope.launch {
+                                    isExporting = true
+                                    exportProgress = context.getString(R.string.exporting_model)
+                                    
+                                    val result = ModelConverter.exportModelToZip(
+                                        context = context,
+                                        modelId = modelToExport.id,
+                                        outputFileName = modelToExport.name.replace(" ", "_"),
+                                        onProgress = { progress ->
+                                            exportProgress = progress
+                                        }
+                                    )
+                                    
+                                    isExporting = false
+                                    
+                                    if (result != null) {
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.export_success) + " " +
+                                            context.getString(R.string.export_location)
+                                        )
+                                    } else {
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.export_failed, "Unknown error")
+                                        )
+                                    }
+                                }
+                            }) {
+                                Icon(Icons.Default.Share, stringResource(R.string.export_model))
+                            }
+                        }
                         IconButton(onClick = { showDeleteConfirm = true }) {
                             Icon(Icons.Default.Delete, stringResource(R.string.delete))
                         }
@@ -713,6 +796,12 @@ fun ModelListScreen(
                         item {
                             AddCustomNpuModelButton(
                                 onClick = { showCustomNpuModelDialog = true },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        item {
+                            ConvertSafetensorButton(
+                                onClick = { showConvertSafetensorDialog = true },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -1174,6 +1263,33 @@ fun ModelListScreen(
                 Text(
                     text = if (conversionProgress.isNotEmpty()) conversionProgress else stringResource(
                         R.string.converting
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+
+    if (isExporting) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                CircularProgressIndicator()
+                Text(
+                    text = if (exportProgress.isNotEmpty()) exportProgress else stringResource(
+                        R.string.exporting_model
                     ),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface
@@ -2013,6 +2129,173 @@ fun AddCustomNpuModelButton(
 }
 
 @Composable
+fun ConvertSafetensorButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { onClick() }
+                )
+            },
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)
+        ),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.Autorenew,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.convert_safetensor_to_npu),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
+
+@Composable
+fun ConvertSafetensorDialog(
+    context: Context,
+    onDismiss: () -> Unit,
+    onConvert: (String, Uri, Int) -> Unit
+) {
+    var modelName by remember { mutableStateOf("") }
+    var selectedFileUri by remember { mutableStateOf<Uri?>(null) }
+    var clipSkip by remember { mutableStateOf(1) }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        uri?.let {
+            selectedFileUri = it
+            if (modelName.isBlank()) {
+                getFileNameFromUri(context, it)?.let { fileName ->
+                    modelName = fileName.substringBeforeLast(".")
+                }
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(R.string.convert_safetensor_to_npu),
+                style = MaterialTheme.typography.headlineSmall
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.convert_safetensor_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                OutlinedTextField(
+                    value = modelName,
+                    onValueChange = { modelName = it },
+                    label = { Text(stringResource(R.string.custom_model_name)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.custom_model_name_hint)) }
+                )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = clipSkip == 1,
+                            onClick = { clipSkip = 1 },
+                            label = { Text("Clip Skip 1") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = clipSkip == 2,
+                            onClick = { clipSkip = 2 },
+                            label = { Text("Clip Skip 2") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.clip_skip_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        filePickerLauncher.launch("*/*")
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Folder,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = selectedFileUri?.let { stringResource(R.string.safetensor_file_selected) }
+                            ?: stringResource(R.string.select_safetensor_file)
+                    )
+                }
+
+                selectedFileUri?.let { uri ->
+                    Text(
+                        text = "Selected: ${getCleanFileName(uri)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (modelName.isNotBlank() && selectedFileUri != null) {
+                        onConvert(modelName, selectedFileUri!!, clipSkip)
+                    }
+                },
+                enabled = modelName.isNotBlank() && selectedFileUri != null
+            ) {
+                Text(stringResource(R.string.convert_model))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+@Composable
 fun CustomNpuModelDialog(
     context: Context,
     onDismiss: () -> Unit,
@@ -2434,11 +2717,7 @@ suspend fun extractNpuModel(
     } catch (e: Exception) {
         android.util.Log.e("NpuModelExtract", "Extraction failed", e)
 
-        val modelId = modelName.replace(" ", "")
-        val modelDir = File(File(context.filesDir, "models"), modelId)
-        if (modelDir.exists()) {
-            modelDir.deleteRecursively()
-        }
+        // Don't delete model files on extraction failure - user may want to inspect them
 
         withContext(Dispatchers.Main) {
             onError("Extraction failed: ${e.message}")
@@ -2920,7 +3199,7 @@ suspend fun convertCustomModel(
                 onSuccess()
             }
         } else {
-            modelDir.deleteRecursively()
+            // Don't delete model files on conversion failure - user may want to inspect them
             withContext(Dispatchers.Main) {
                 onError("Model conversion failed: Please use SD1.5 safetensors model")
             }
@@ -2929,11 +3208,7 @@ suspend fun convertCustomModel(
     } catch (e: Exception) {
         android.util.Log.e("ModelConvert", "Conversion failed", e)
 
-        val modelId = modelName.replace(" ", "")
-        val modelDir = File(File(context.filesDir, "models"), modelId)
-        if (modelDir.exists()) {
-            modelDir.deleteRecursively()
-        }
+        // Don't delete model files on conversion failure - user may want to inspect them
 
         withContext(Dispatchers.Main) {
             onError("Conversion failed: ${e.message}")
@@ -2964,5 +3239,202 @@ private fun getFileNameFromUri(context: Context, uri: Uri): String? {
     } catch (e: Exception) {
         android.util.Log.e("GetFileName", "Get file name from uri failed", e)
         null
+    }
+}
+
+suspend fun convertSafetensorToNpu(
+    context: Context,
+    modelName: String,
+    fileUri: Uri,
+    clipSkip: Int,
+    onProgress: (String) -> Unit,
+    onStart: () -> Unit,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit
+) = withContext(Dispatchers.IO) {
+    try {
+        withContext(Dispatchers.Main) {
+            onStart()
+            onProgress(context.getString(R.string.preparing_npu_conversion))
+        }
+
+        if (!Model.isQualcommDevice()) {
+            withContext(Dispatchers.Main) {
+                onError(context.getString(R.string.qualcomm_device_required))
+            }
+            return@withContext
+        }
+
+        val modelId = modelName.replace(" ", "")
+
+        val modelsDir = File(context.filesDir, "models")
+        if (!modelsDir.exists()) {
+            modelsDir.mkdirs()
+        }
+
+        val modelDir = File(modelsDir, modelId)
+        if (modelDir.exists()) {
+            modelDir.deleteRecursively()
+        }
+        modelDir.mkdirs()
+
+        withContext(Dispatchers.Main) {
+            onProgress(context.getString(R.string.copying_model_file))
+        }
+
+        val inputStream = context.contentResolver.openInputStream(fileUri)
+            ?: throw Exception(context.getString(R.string.cannot_open_file))
+        val modelFile = File(modelDir, "model.safetensors")
+
+        inputStream.use { input ->
+            modelFile.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        }
+
+        withContext(Dispatchers.Main) {
+            onProgress(context.getString(R.string.copying_base_files))
+        }
+
+        fun copyAssetsRecursively(assetPath: String, targetDir: File) {
+            val assetManager = context.assets
+            val assets = assetManager.list(assetPath) ?: emptyArray()
+
+            if (assets.isEmpty()) {
+                try {
+                    val assetInputStream = assetManager.open(assetPath)
+                    val fileName = assetPath.substringAfterLast("/")
+                    val targetFile = File(targetDir, fileName)
+
+                    assetInputStream.use { input ->
+                        targetFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w("NpuConvert", "Could not copy asset: $assetPath", e)
+                }
+            } else {
+                for (asset in assets) {
+                    val subAssetPath = "$assetPath/$asset"
+                    val subAssets = assetManager.list(subAssetPath) ?: emptyArray()
+
+                    if (subAssets.isEmpty()) {
+                        try {
+                            val assetInputStream = assetManager.open(subAssetPath)
+                            val targetFile = File(targetDir, asset)
+
+                            assetInputStream.use { input ->
+                                targetFile.outputStream().use { output ->
+                                    input.copyTo(output)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.w(
+                                "NpuConvert",
+                                "Could not copy file: $subAssetPath",
+                                e
+                            )
+                        }
+                    } else {
+                        val subTargetDir = File(targetDir, asset)
+                        subTargetDir.mkdirs()
+                        copyAssetsRecursively(subAssetPath, subTargetDir)
+                    }
+                }
+            }
+        }
+
+        copyAssetsRecursively("cvtbase", modelDir)
+
+        withContext(Dispatchers.Main) {
+            onProgress(context.getString(R.string.converting_to_npu))
+        }
+
+        val nativeDir = context.applicationInfo.nativeLibraryDir
+        val executableFile = File(nativeDir, "libstable_diffusion_core.so")
+
+        if (!executableFile.exists()) {
+            throw Exception(context.getString(R.string.npu_library_not_found))
+        }
+
+        var command = listOf(
+            executableFile.absolutePath,
+            "--convert",
+            modelDir.absolutePath
+        )
+        val clipSourceFile =
+            File(modelDir, if (clipSkip == 2) "clip_skip_2.mnn" else "clip_skip_1.mnn")
+        val clipTargetFile = File(modelDir, "clip_v2.mnn")
+        clipSourceFile.copyTo(clipTargetFile, overwrite = true)
+        if (clipSkip == 2) {
+            command += listOf("--clip_skip_2")
+        }
+        val env = mutableMapOf<String, String>()
+        val systemLibPaths = listOf(
+            nativeDir,
+            "/system/lib64",
+            "/vendor/lib64",
+            "/vendor/lib64/egl"
+        ).joinToString(":")
+
+        env["LD_LIBRARY_PATH"] = systemLibPaths
+        env["DSP_LIBRARY_PATH"] = nativeDir
+
+        val processBuilder = ProcessBuilder(command).apply {
+            directory(File(nativeDir))
+            redirectErrorStream(true)
+            environment().putAll(env)
+        }
+
+        val process = processBuilder.start()
+
+        process.inputStream.bufferedReader().use { reader ->
+            var line: String?
+            while (reader.readLine().also { line = it } != null) {
+                android.util.Log.i("NpuConvert", "Convert: $line")
+                withContext(Dispatchers.Main) {
+                    onProgress("Converting: $line")
+                }
+            }
+        }
+
+        val exitCode = process.waitFor()
+        android.util.Log.i("NpuConvert", "Conversion process exited with code: $exitCode")
+
+        val finishedFile = File(modelDir, "finished")
+        if (finishedFile.exists()) {
+            modelFile.delete()
+            val clipSkip1File = File(modelDir, "clip_skip_1.mnn")
+            if (clipSkip1File.exists()) {
+                clipSkip1File.delete()
+            }
+            val clipSkip2File = File(modelDir, "clip_skip_2.mnn")
+            if (clipSkip2File.exists()) {
+                clipSkip2File.delete()
+            }
+
+            // Mark as NPU custom model
+            val npuCustomFile = File(modelDir, "npucustom")
+            npuCustomFile.createNewFile()
+
+            withContext(Dispatchers.Main) {
+                onSuccess()
+            }
+        } else {
+            // Don't delete model files on conversion failure - user may want to inspect them
+            withContext(Dispatchers.Main) {
+                onError("NPU conversion failed: Please use SD1.5 safetensors model")
+            }
+        }
+
+    } catch (e: Exception) {
+        android.util.Log.e("NpuConvert", "Conversion failed", e)
+
+        // Don't delete model files on conversion failure - user may want to inspect them
+
+        withContext(Dispatchers.Main) {
+            onError("Conversion failed: ${e.message}")
+        }
     }
 }

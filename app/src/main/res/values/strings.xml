@@ -168,28 +168,37 @@
     <!-- Custom Model -->
     <string name="add_custom_model">Add Custom Model</string>
     <string name="add_custom_npu_model">Add Custom NPU Model</string>
+    <string name="convert_safetensor_to_npu">Convert Safetensor to NPU</string>
     <string name="custom_model">Custom Model</string>
     <string name="custom_npu_model">Custom NPU Model</string>
     <string name="custom_model_name">Model Name</string>
     <string name="custom_model_name_hint">Enter model name</string>
     <string name="select_model_file">Select Model File</string>
+    <string name="select_safetensor_file">Select Safetensor File</string>
+    <string name="safetensor_file_selected">Safetensor File Selected</string>
     <string name="select_zip_file">Select ZIP File</string>
     <string name="zip_file_selected">ZIP File Selected</string>
     <string name="file_selected">File Selected</string>
     <string name="add_model">Add Model</string>
+    <string name="convert_model">Convert Model</string>
     <string name="custom_model_hint">Only supports SD1.5 architecture safetensors model files</string>
     <string name="custom_npu_model_hint">Select a ZIP file containing NPU model files. Only available on Qualcomm devices.</string>
+    <string name="convert_safetensor_hint">Convert a single safetensor file to NPU model format. Requires QNN SDK processing.</string>
     <string name="converting">Converting...</string>
     <string name="model_conversion_success">Model conversion successful!</string>
     <string name="model_conversion_failed">Conversion failed: %s</string>
     <string name="npu_model_added_success">NPU model added successfully!</string>
     <string name="npu_model_add_failed">NPU model add failed: %s</string>
+    <string name="npu_conversion_success">NPU model conversion successful!</string>
+    <string name="npu_conversion_failed">NPU conversion failed: %s</string>
     <string name="preparing_model">Preparing model...</string>
     <string name="preparing_npu_model">Preparing NPU model...</string>
+    <string name="preparing_npu_conversion">Preparing NPU conversion...</string>
     <string name="extracting_zip_file">Extracting ZIP file...</string>
     <string name="copying_model_file">Copying model file...</string>
     <string name="copying_base_files">Copying base files...</string>
     <string name="converting_model">Converting model...</string>
+    <string name="converting_to_npu">Converting to NPU format...</string>
     <string name="clip_skip">CLIP Skip</string>
     <string name="clip_skip_hint">Set CLIP skip layers (1 or 2)</string>
     <string name="lora_files_optional">LoRA Files (Optional)</string>
@@ -197,6 +206,9 @@
     <string name="selected_lora_files">Selected LoRA files:</string>
     <string name="copying_lora_files">Copying LoRA files...</string>
     <string name="lora_weight">Weight:</string>
+    <string name="qualcomm_device_required">Only Qualcomm devices are supported for NPU conversion</string>
+    <string name="cannot_open_file">Failed to access selected file. File may have been deleted or permissions denied.</string>
+    <string name="npu_library_not_found">NPU conversion library not found. Please ensure the app is properly installed.</string>
 
     <!-- Embedding Manager -->
     <string name="embedding_management">Embedding Management</string>
@@ -211,6 +223,15 @@
     <string name="select_embedding_file">Select Embedding File</string>
     <string name="embedding_file_hint">Select a safetensors embedding file</string>
     <string name="only_safetensors_supported">Only .safetensors files are supported</string>
+
+    <!-- Model Export -->
+    <string name="export_model">Export Model</string>
+    <string name="export_model_to_zip">Export to ZIP</string>
+    <string name="export_model_hint">Export model files to a ZIP archive for sharing or backup.</string>
+    <string name="exporting_model">Exporting model...</string>
+    <string name="export_success">Model exported successfully!</string>
+    <string name="export_failed">Export failed: %s</string>
+    <string name="export_location">Saved to Android/data/io.github.xororz.localdream/files/exports/</string>
 
     <!-- Upscaler -->
     <string name="select_upscaler_model">Select Upscaler Model</string>

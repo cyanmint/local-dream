@@ -1,0 +1,214 @@
+name: Android Build
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        submodules: recursive
+    
+    - name: Set up JDK 17
+      uses: actions/setup-java@v4
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+        cache: gradle
+    
+    - name: Setup Android SDK
+      uses: android-actions/setup-android@v3
+    
+    - name: Setup Android NDK
+      uses: nttld/setup-ndk@v1
+      id: setup-ndk
+      with:
+        ndk-version: r28
+        add-to-path: true
+    
+    - name: Download prebuilt native libraries
+      if: ${{ secrets.NATIVE_LIBS_URL != '' }}
+      run: |
+        mkdir -p app/src/main/jniLibs/arm64-v8a
+        mkdir -p app/src/main/assets/qnnlibs
+        if [ -n "${{ secrets.NATIVE_LIBS_URL }}" ]; then
+          curl -L "${{ secrets.NATIVE_LIBS_URL }}" -o native-libs.zip
+          unzip -o native-libs.zip -d app/src/main/
+        fi
+      env:
+        NATIVE_LIBS_URL: ${{ secrets.NATIVE_LIBS_URL }}
+    
+    - name: Create placeholder native libs (if not provided)
+      run: |
+        mkdir -p app/src/main/jniLibs/arm64-v8a
+        mkdir -p app/src/main/assets/qnnlibs
+        # Create a placeholder if native libs weren't downloaded
+        if [ ! -f app/src/main/jniLibs/arm64-v8a/libstable_diffusion_core.so ]; then
+          echo "Warning: Native libraries not provided. Build may fail or produce incomplete APK."
+          echo "To provide native libraries, set NATIVE_LIBS_URL secret or upload native-libs artifact."
+        fi
+    
+    - name: Grant execute permission for gradlew
+      run: chmod +x gradlew
+    
+    - name: Build Debug APK (Basic Flavor)
+      run: ./gradlew assembleBasicDebug
+      env:
+        ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+    
+    - name: Build Debug APK (Filter Flavor)
+      run: ./gradlew assembleFilterDebug
+      env:
+        ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+    
+    - name: Upload Basic Debug APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: debug-apk-basic
+        path: app/build/outputs/apk/basic/debug/*.apk
+        if-no-files-found: error
+    
+    - name: Upload Filter Debug APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: debug-apk-filter
+        path: app/build/outputs/apk/filter/debug/*.apk
+        if-no-files-found: error
+
+  release:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    needs: build
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        submodules: recursive
+    
+    - name: Set up JDK 17
+      uses: actions/setup-java@v4
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+        cache: gradle
+    
+    - name: Setup Android SDK
+      uses: android-actions/setup-android@v3
+    
+    - name: Setup Android NDK
+      uses: nttld/setup-ndk@v1
+      id: setup-ndk
+      with:
+        ndk-version: r28
+        add-to-path: true
+    
+    - name: Download prebuilt native libraries
+      if: ${{ secrets.NATIVE_LIBS_URL != '' }}
+      run: |
+        mkdir -p app/src/main/jniLibs/arm64-v8a
+        mkdir -p app/src/main/assets/qnnlibs
+        if [ -n "${{ secrets.NATIVE_LIBS_URL }}" ]; then
+          curl -L "${{ secrets.NATIVE_LIBS_URL }}" -o native-libs.zip
+          unzip -o native-libs.zip -d app/src/main/
+        fi
+      env:
+        NATIVE_LIBS_URL: ${{ secrets.NATIVE_LIBS_URL }}
+    
+    - name: Create placeholder native libs (if not provided)
+      run: |
+        mkdir -p app/src/main/jniLibs/arm64-v8a
+        mkdir -p app/src/main/assets/qnnlibs
+    
+    - name: Grant execute permission for gradlew
+      run: chmod +x gradlew
+    
+    - name: Build Release APK (Basic Flavor)
+      run: ./gradlew assembleBasicRelease
+      env:
+        ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+        RELEASE_STORE_FILE: ${{ secrets.RELEASE_STORE_FILE }}
+        RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+        RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+    
+    - name: Build Release APK (Filter Flavor)
+      run: ./gradlew assembleFilterRelease
+      env:
+        ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+        RELEASE_STORE_FILE: ${{ secrets.RELEASE_STORE_FILE }}
+        RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+        RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+    
+    - name: Upload Basic Release APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: release-apk-basic
+        path: app/build/outputs/apk/basic/release/*.apk
+        if-no-files-found: warn
+    
+    - name: Upload Filter Release APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: release-apk-filter
+        path: app/build/outputs/apk/filter/release/*.apk
+        if-no-files-found: warn
+
+  test:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        submodules: recursive
+    
+    - name: Set up JDK 17
+      uses: actions/setup-java@v4
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+        cache: gradle
+    
+    - name: Setup Android SDK
+      uses: android-actions/setup-android@v3
+    
+    - name: Setup Android NDK
+      uses: nttld/setup-ndk@v1
+      id: setup-ndk
+      with:
+        ndk-version: r28
+        add-to-path: true
+    
+    - name: Create placeholder native libs for tests
+      run: |
+        mkdir -p app/src/main/jniLibs/arm64-v8a
+        mkdir -p app/src/main/assets/qnnlibs
+    
+    - name: Grant execute permission for gradlew
+      run: chmod +x gradlew
+    
+    - name: Run Unit Tests
+      run: ./gradlew testBasicDebugUnitTest
+      env:
+        ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+    
+    - name: Upload Test Results
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: test-results
+        path: app/build/reports/tests/
+        if-no-files-found: warn
