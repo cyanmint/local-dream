@@ -2,7 +2,6 @@ package io.github.xororz.localdream.utils
 
 import android.content.Context
 import android.net.Uri
-import android.os.Environment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
@@ -17,6 +16,8 @@ import java.util.zip.ZipOutputStream
  * Provides functionality to export model files to a zip archive.
  */
 object ModelConverter {
+    
+    private const val BUFFER_SIZE = 65536 // 64KB buffer for better performance with large files
     
     /**
      * Export model files from a model directory to a zip file.
@@ -57,11 +58,18 @@ object ModelConverter {
                 return@withContext null
             }
             
-            // Create output directory in Downloads
-            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            val localDreamDir = File(downloadsDir, "LocalDream")
-            if (!localDreamDir.exists()) {
-                localDreamDir.mkdirs()
+            // Create output directory in app's external files directory
+            // This is accessible without special permissions and survives app uninstall
+            val externalFilesDir = context.getExternalFilesDir(null)
+            if (externalFilesDir == null) {
+                onProgress("External storage not available")
+                return@withContext null
+            }
+            
+            val localDreamDir = File(externalFilesDir, "exports")
+            if (!localDreamDir.exists() && !localDreamDir.mkdirs()) {
+                onProgress("Failed to create export directory")
+                return@withContext null
             }
             
             val zipFile = File(localDreamDir, "${outputFileName}.zip")
@@ -76,7 +84,7 @@ object ModelConverter {
                     zipOut.putNextEntry(entry)
                     
                     FileInputStream(file).use { input ->
-                        val buffer = ByteArray(8192)
+                        val buffer = ByteArray(BUFFER_SIZE)
                         var bytesRead: Int
                         while (input.read(buffer).also { bytesRead = it } != -1) {
                             zipOut.write(buffer, 0, bytesRead)

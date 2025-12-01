@@ -219,7 +219,7 @@
     <string name="exporting_model">Exporting model...</string>
     <string name="export_success">Model exported successfully!</string>
     <string name="export_failed">Export failed: %s</string>
-    <string name="export_location">Saved to Downloads/LocalDream/</string>
+    <string name="export_location">Saved to Android/data/io.github.xororz.localdream/files/exports/</string>
 
     <!-- Upscaler -->
     <string name="select_upscaler_model">Select Upscaler Model</string>

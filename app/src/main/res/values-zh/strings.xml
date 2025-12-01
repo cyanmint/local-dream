@@ -221,7 +221,7 @@
     <string name="exporting_model">正在导出模型...</string>
     <string name="export_success">模型导出成功！</string>
     <string name="export_failed">导出失败: %s</string>
-    <string name="export_location">已保存到 Downloads/LocalDream/</string>
+    <string name="export_location">已保存到 Android/data/io.github.xororz.localdream/files/exports/</string>
 
     <!-- Upscaler -->
     <string name="select_upscaler_model">选择超分辨率模型</string>
